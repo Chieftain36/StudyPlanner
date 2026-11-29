@@ -18,6 +18,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import kz.studyplanner.navigation.PlannerNavigation
 import kz.studyplanner.navigation.StudyLabNavigation
+import kz.studyplanner.ui.screens.TaskBackupRoute
 import kz.studyplanner.ui.theme.StudyPlannerTheme
 import kz.studyplanner.viewmodel.PlannerViewModel
 
@@ -76,6 +77,21 @@ class MainActivity : ComponentActivity() {
                                 icon = { Text("?") },
                                 label = { Text("Study Lab") }
                             )
+
+                            NavigationBarItem(
+                                selected = currentRoute == "backup",
+                                onClick = {
+                                    mainNavController.navigate("backup") {
+                                        popUpTo("planner") {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = { Text("↥") },
+                                label = { Text("Backup") }
+                            )
                         }
                     }
                 ) { innerPadding ->
@@ -89,6 +105,14 @@ class MainActivity : ComponentActivity() {
                         composable("planner") {
                             PlannerNavigation(
                                 plannerViewModel = plannerViewModel
+                            )
+                        }
+
+                        composable("backup") {
+                            TaskBackupRoute(
+                                modifier = Modifier.padding(
+                                    top = innerPadding.calculateTopPadding()
+                                )
                             )
                         }
 

@@ -1,11 +1,14 @@
 package kz.studyplanner.viewmodel
 
+import android.content.ContentResolver
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +22,7 @@ import kz.studyplanner.data.local.PlannerDatabase
 data class TaskBackupUiState(
     val isBusy: Boolean = false,
     val exportJson: String? = null,
+    val exportSaved: Boolean = false,
     val previewTasks: List<StudyTask>? = null,
     val importedCount: Int? = null,
     val error: String? = null
@@ -49,6 +53,28 @@ class TaskBackupViewModel(
         }
     }
 
+    fun exportToFile(
+        uri: Uri,
+        resolver: ContentResolver
+    ) {
+        runOperation {
+            val content = repository.createBackup()
+
+            repository.writeBackup(
+                resolver,
+                uri,
+                content
+            )
+
+            _uiState.update {
+                it.copy(
+                    exportJson = null,
+                    exportSaved = true
+                )
+            }
+        }
+    }
+
     fun previewImport(content: String) {
         runOperation {
             pendingImport = null
@@ -68,9 +94,7 @@ class TaskBackupViewModel(
     }
 
     fun confirmImport() {
-        if (_uiState.value.isBusy) {
-            return
-        }
+        if (_uiState.value.isBusy) return
 
         val content = pendingImport
 
@@ -98,9 +122,7 @@ class TaskBackupViewModel(
     }
 
     fun cancelPreview() {
-        if (_uiState.value.isBusy) {
-            return
-        }
+        if (_uiState.value.isBusy) return
 
         pendingImport = null
 
@@ -114,9 +136,7 @@ class TaskBackupViewModel(
     }
 
     fun clearExport() {
-        if (_uiState.value.isBusy) {
-            return
-        }
+        if (_uiState.value.isBusy) return
 
         _uiState.update {
             it.copy(exportJson = null)
@@ -127,6 +147,7 @@ class TaskBackupViewModel(
         _uiState.update {
             it.copy(
                 error = null,
+                exportSaved = false,
                 importedCount = null
             )
         }
@@ -135,14 +156,13 @@ class TaskBackupViewModel(
     private fun runOperation(
         action: suspend () -> Unit
     ) {
-        if (_uiState.value.isBusy) {
-            return
-        }
+        if (_uiState.value.isBusy) return
 
         _uiState.update {
             it.copy(
                 isBusy = true,
                 error = null,
+                exportSaved = false,
                 importedCount = null
             )
         }
@@ -152,6 +172,18 @@ class TaskBackupViewModel(
                 action()
             } catch (exception: CancellationException) {
                 throw exception
+            } catch (exception: SecurityException) {
+                _uiState.update {
+                    it.copy(
+                        error = "No permission to write this file. Choose another location."
+                    )
+                }
+            } catch (exception: IOException) {
+                _uiState.update {
+                    it.copy(
+                        error = "Could not write the backup file. Choose another location."
+                    )
+                }
             } catch (exception: SerializationException) {
                 _uiState.update {
                     it.copy(

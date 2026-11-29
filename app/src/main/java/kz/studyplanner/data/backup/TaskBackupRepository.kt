@@ -1,5 +1,8 @@
 package kz.studyplanner.data.backup
 
+import android.content.ContentResolver
+import android.net.Uri
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kz.studyplanner.data.StudyTask
@@ -14,6 +17,23 @@ class TaskBackupRepository(
 
         return withContext(Dispatchers.Default) {
             TaskBackupCodec.encode(tasks)
+        }
+    }
+
+    suspend fun writeBackup(
+        resolver: ContentResolver,
+        uri: Uri,
+        content: String
+    ) {
+        withContext(Dispatchers.IO) {
+            val stream = resolver.openOutputStream(uri, "wt")
+                ?: throw IOException(
+                    "Could not open the selected file."
+                )
+
+            stream.bufferedWriter(Charsets.UTF_8).use { writer ->
+                writer.write(content)
+            }
         }
     }
 
