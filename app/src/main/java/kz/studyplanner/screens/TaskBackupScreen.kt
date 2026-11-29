@@ -3,17 +3,19 @@ package kz.studyplanner.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.time.LocalDate
+import kz.studyplanner.data.StudyTask
 import kz.studyplanner.viewmodel.TaskBackupUiState
 import kz.studyplanner.viewmodel.TaskBackupViewModel
 
@@ -53,11 +55,25 @@ fun TaskBackupRoute(
         }
     }
 
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        isPickerOpen = false
+
+        if (uri != null) {
+            backupViewModel.previewImportFile(
+                uri,
+                resolver
+            )
+        }
+    }
+
     TaskBackupScreen(
         uiState = uiState,
         isPickerOpen = isPickerOpen,
         onExport = {
             if (!uiState.isBusy && !isPickerOpen) {
+                backupViewModel.dismissMessage()
                 isPickerOpen = true
 
                 exportLauncher.launch(
@@ -65,6 +81,21 @@ fun TaskBackupRoute(
                 )
             }
         },
+        onImport = {
+            if (!uiState.isBusy && !isPickerOpen) {
+                backupViewModel.dismissMessage()
+                isPickerOpen = true
+
+                importLauncher.launch(
+                    arrayOf(
+                        "application/json",
+                        "text/plain",
+                        "application/octet-stream"
+                    )
+                )
+            }
+        },
+        onCancelPreview = backupViewModel::cancelPreview,
         onDismissMessage = backupViewModel::dismissMessage,
         modifier = modifier
     )
@@ -75,68 +106,43 @@ fun TaskBackupScreen(
     uiState: TaskBackupUiState,
     isPickerOpen: Boolean,
     onExport: () -> Unit,
+    onImport: () -> Unit,
+    onCancelPreview: () -> Unit,
     onDismissMessage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+    val actionsEnabled =
+        !uiState.isBusy && !isPickerOpen
+
+    val previewTasks = uiState.previewTasks
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            text = "Backup",
-            style = MaterialTheme.typography.headlineLarge
-        )
-
-        Text(
-            text = "Save a copy of your study tasks to a JSON file.",
-            style = MaterialTheme.typography.bodyLarge
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        item {
             Column(
-                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "What is included?",
-                    style = MaterialTheme.typography.titleMedium
+                    text = "Backup",
+                    style = MaterialTheme.typography.headlineLarge
                 )
 
                 Text(
-                    "All active and completed tasks, courses, deadlines and notes."
+                    text = "Export your saved tasks or review a backup file.",
+                    style = MaterialTheme.typography.bodyLarge
                 )
 
                 Text(
-                    "Exporting does not change or delete your tasks."
+                    text = "JSON files up to 1 MB.",
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
         }
 
-        Button(
-            onClick = onExport,
-            enabled = !uiState.isBusy && !isPickerOpen,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                if (uiState.isBusy) {
-                    "Exporting..."
-                } else {
-                    "Export tasks"
-                }
-            )
-        }
-
-        if (uiState.isBusy) {
-            CircularProgressIndicator()
-            Text("Saving your backup...")
-        }
-
-        if (uiState.exportSaved) {
+        item {
             Card(
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -145,8 +151,82 @@ fun TaskBackupScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Backup saved.",
+                        text = "What is included?",
                         style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Text(
+                        "All saved active and completed tasks, courses, deadlines and notes."
+                    )
+
+                    Text(
+                        "Exporting and previewing do not change your saved tasks."
+                    )
+                }
+            }
+        }
+
+        item {
+            Button(
+                onClick = onExport,
+                enabled = actionsEnabled,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Export tasks")
+            }
+        }
+
+        item {
+            OutlinedButton(
+                onClick = onImport,
+                enabled = actionsEnabled,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Import preview")
+            }
+        }
+
+        if (uiState.isBusy) {
+            item {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CircularProgressIndicator()
+                    Text("Processing backup...")
+                }
+            }
+        }
+
+        if (uiState.exportSaved) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Backup saved.",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+
+                        TextButton(
+                            onClick = onDismissMessage
+                        ) {
+                            Text("Dismiss")
+                        }
+                    }
+                }
+            }
+        }
+
+        uiState.error?.let { message ->
+            item {
+                Column {
+                    Text(
+                        text = message,
+                        color = MaterialTheme.colorScheme.error
                     )
 
                     TextButton(
@@ -158,16 +238,88 @@ fun TaskBackupScreen(
             }
         }
 
-        uiState.error?.let { message ->
+        if (previewTasks != null) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Import preview",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+
+                        Text(
+                            "Tasks in backup: ${previewTasks.size}"
+                        )
+
+                        Text(
+                            "Preview only. No tasks have been added."
+                        )
+
+                        TextButton(
+                            onClick = onCancelPreview,
+                            enabled = actionsEnabled
+                        ) {
+                            Text("Close preview")
+                        }
+                    }
+                }
+            }
+
+            if (previewTasks.isEmpty()) {
+                item {
+                    Text("No tasks in this backup.")
+                }
+            } else {
+                items(previewTasks) { task ->
+                    BackupTaskPreviewCard(task)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupTaskPreviewCard(
+    task: StudyTask
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Text(
-                text = message,
-                color = MaterialTheme.colorScheme.error
+                text = task.title,
+                style = MaterialTheme.typography.titleMedium
             )
 
-            TextButton(
-                onClick = onDismissMessage
-            ) {
-                Text("Dismiss")
+            Text(
+                text = task.course,
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            Text("Due: ${task.dueDate}")
+
+            Text(
+                if (task.isCompleted) {
+                    "Completed"
+                } else {
+                    "Active"
+                }
+            )
+
+            if (task.notes.isNotBlank()) {
+                Text(
+                    text = task.notes,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
