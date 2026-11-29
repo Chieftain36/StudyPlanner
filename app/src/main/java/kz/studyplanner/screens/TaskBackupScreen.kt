@@ -24,9 +24,7 @@ fun TaskBackupRoute(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-
-    val resolver =
-        context.applicationContext.contentResolver
+    val resolver = context.applicationContext.contentResolver
 
     val backupViewModel: TaskBackupViewModel = viewModel(
         factory = TaskBackupViewModel.factory(context)
@@ -48,10 +46,7 @@ fun TaskBackupRoute(
         isPickerOpen = false
 
         if (uri != null) {
-            backupViewModel.exportToFile(
-                uri,
-                resolver
-            )
+            backupViewModel.exportToFile(uri, resolver)
         }
     }
 
@@ -61,10 +56,7 @@ fun TaskBackupRoute(
         isPickerOpen = false
 
         if (uri != null) {
-            backupViewModel.previewImportFile(
-                uri,
-                resolver
-            )
+            backupViewModel.previewImportFile(uri, resolver)
         }
     }
 
@@ -95,6 +87,7 @@ fun TaskBackupRoute(
                 )
             }
         },
+        onConfirmImport = backupViewModel::confirmImport,
         onCancelPreview = backupViewModel::cancelPreview,
         onDismissMessage = backupViewModel::dismissMessage,
         modifier = modifier
@@ -107,6 +100,7 @@ fun TaskBackupScreen(
     isPickerOpen: Boolean,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    onConfirmImport: () -> Unit,
     onCancelPreview: () -> Unit,
     onDismissMessage: () -> Unit,
     modifier: Modifier = Modifier
@@ -115,6 +109,10 @@ fun TaskBackupScreen(
         !uiState.isBusy && !isPickerOpen
 
     val previewTasks = uiState.previewTasks
+
+    var showRestoreDialog by rememberSaveable {
+        mutableStateOf(false)
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -131,7 +129,7 @@ fun TaskBackupScreen(
                 )
 
                 Text(
-                    text = "Export your saved tasks or review a backup file.",
+                    text = "Export your saved tasks or restore them from a backup.",
                     style = MaterialTheme.typography.bodyLarge
                 )
 
@@ -143,9 +141,7 @@ fun TaskBackupScreen(
         }
 
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Card(Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -182,7 +178,7 @@ fun TaskBackupScreen(
                 enabled = actionsEnabled,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Import preview")
+                Text("Import tasks")
             }
         }
 
@@ -199,9 +195,7 @@ fun TaskBackupScreen(
 
         if (uiState.exportSaved) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                Card(Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -211,9 +205,29 @@ fun TaskBackupScreen(
                             style = MaterialTheme.typography.titleMedium
                         )
 
-                        TextButton(
-                            onClick = onDismissMessage
-                        ) {
+                        TextButton(onClick = onDismissMessage) {
+                            Text("Dismiss")
+                        }
+                    }
+                }
+            }
+        }
+
+        uiState.importedCount?.let { count ->
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Restored tasks: $count",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+
+                        Text("Open Tasks to view them.")
+
+                        TextButton(onClick = onDismissMessage) {
                             Text("Dismiss")
                         }
                     }
@@ -229,9 +243,7 @@ fun TaskBackupScreen(
                         color = MaterialTheme.colorScheme.error
                     )
 
-                    TextButton(
-                        onClick = onDismissMessage
-                    ) {
+                    TextButton(onClick = onDismissMessage) {
                         Text("Dismiss")
                     }
                 }
@@ -240,9 +252,7 @@ fun TaskBackupScreen(
 
         if (previewTasks != null) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                Card(Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -259,6 +269,17 @@ fun TaskBackupScreen(
                         Text(
                             "Preview only. No tasks have been added."
                         )
+
+                        Button(
+                            onClick = {
+                                showRestoreDialog = true
+                            },
+                            enabled = actionsEnabled &&
+                                    previewTasks.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Restore tasks")
+                        }
 
                         TextButton(
                             onClick = onCancelPreview,
@@ -281,15 +302,51 @@ fun TaskBackupScreen(
             }
         }
     }
+
+    if (showRestoreDialog && !previewTasks.isNullOrEmpty()) {
+        AlertDialog(
+            onDismissRequest = {
+                showRestoreDialog = false
+            },
+            title = {
+                Text("Restore backup?")
+            },
+            text = {
+                Text(
+                    "Add ${previewTasks.size} tasks to your planner? " +
+                            "Existing tasks will stay unchanged. " +
+                            "Importing the same backup again creates additional copies."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = actionsEnabled,
+                    onClick = {
+                        showRestoreDialog = false
+                        onConfirmImport()
+                    }
+                ) {
+                    Text("Restore")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showRestoreDialog = false
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
 @Composable
 private fun BackupTaskPreviewCard(
     task: StudyTask
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    Card(Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
