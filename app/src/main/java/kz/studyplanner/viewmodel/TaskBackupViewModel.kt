@@ -93,6 +93,32 @@ class TaskBackupViewModel(
         }
     }
 
+    fun previewImportFile(
+        uri: Uri,
+        resolver: ContentResolver
+    ) {
+        runOperation {
+            pendingImport = null
+
+            _uiState.update {
+                it.copy(previewTasks = null)
+            }
+
+            val content = repository.readBackup(
+                resolver,
+                uri
+            )
+
+            val tasks = repository.previewBackup(content)
+
+            pendingImport = content
+
+            _uiState.update {
+                it.copy(previewTasks = tasks)
+            }
+        }
+    }
+
     fun confirmImport() {
         if (_uiState.value.isBusy) return
 
@@ -175,13 +201,13 @@ class TaskBackupViewModel(
             } catch (exception: SecurityException) {
                 _uiState.update {
                     it.copy(
-                        error = "No permission to write this file. Choose another location."
+                        error = "No permission to access this file. Choose another file or location."
                     )
                 }
             } catch (exception: IOException) {
                 _uiState.update {
                     it.copy(
-                        error = "Could not write the backup file. Choose another location."
+                        error = "Could not read or write the backup file. Choose another file or location."
                     )
                 }
             } catch (exception: SerializationException) {
