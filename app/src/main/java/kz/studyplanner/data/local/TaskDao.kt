@@ -12,6 +12,12 @@ interface TaskDao {
     @Query("SELECT * FROM tasks ORDER BY dueDate ASC, id DESC")
     fun observeTasks(): Flow<List<StudyTask>>
 
+    @Query("SELECT * FROM tasks ORDER BY dueDate ASC, id DESC")
+    suspend fun getTasksForBackup(): List<StudyTask>
+
+    @Insert
+    suspend fun insertTasks(tasks: List<StudyTask>): List<Long>
+
     @Insert
     suspend fun insertTask(task: StudyTask): Long
 
