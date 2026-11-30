@@ -1,202 +1,177 @@
 # StudyPlanner
 
-An Android application for managing study tasks and turning
-programming questions into personal learning tasks.
+Android application for managing study tasks, exploring programming questions and exporting or restoring task backups.
 
 CSS 216 Mobile Application Development.
 
-## Author
+## Contributor
 
-Aibek Zhanat — [Chieftain36](https://github.com/Chieftain36)
+**Aibek Zhanat - [Chieftain36](https://github.com/Chieftain36)**
+
+Contribution: task CRUD and validation, Compose screens and navigation, MVVM and StateFlow, Stack Exchange API integration, Coil avatars, Room persistence, DataStore preferences, JSON backup import/export, automated tests and documentation.
 
 ## Features
 
 ### Task planner
 
-- Create tasks with a course, deadline and personal notes.
-- Search tasks by title or course.
+- Create, view, edit and delete tasks.
+- Assign a course, deadline and personal notes.
+- Search by task title or course.
 - Filter all, active and completed tasks.
-- View and edit task details.
 - Validate required fields and calendar dates.
-- Mark tasks as completed or active.
-- Delete tasks with confirmation.
-- Store tasks locally with Room.
-- Keep tasks, notes and completion status after restarting the app.
+- Confirm task deletion.
+- Persist tasks and completion status with Room.
 
 ### Study Lab
 
 - Browse Stack Overflow questions related to university courses.
-- Choose Mobile Programming, DevOps or Cloud Computing.
-- Load questions through the public Stack Exchange REST API.
-- Display loading, success, empty and error states.
-- Retry failed requests.
-- Display author avatars with Coil.
+- Choose Mobile Programming (Kotlin), DevOps (Docker) or Cloud Computing (AWS).
+- Load data using Retrofit and Kotlin Serialization.
+- Display loading, success, empty and error states with Retry.
+- Load author avatars using Coil.
 - Open the original question in a browser.
-- Create a study task from a question.
-- Prefill the title, course, author and source link.
-- Set a deadline and add personal notes before saving.
-- Remember the selected topic with Preferences DataStore.
+- Create a task with a prefilled question title, course, author and source link.
+- Remember the selected topic using Preferences DataStore.
+
+### Backup: advanced Android feature
+
+The project implements **File Storage: JSON export and import** using the Android Storage Access Framework.
+
+- Export all saved tasks through the system file creation dialog.
+- Select a backup through the system document picker.
+- Preview tasks before importing.
+- Confirm restoration with an explicit dialog.
+- Add restored tasks without overwriting existing tasks.
+- Preserve titles, courses, deadlines, notes and completion status.
+- Display the number of restored tasks.
+- Reject malformed JSON, unsupported versions, invalid fields and dates.
+- Validate UTF-8 text and enforce a 1 MB limit (1,048,576 bytes).
+- Handle file access and picker launch errors.
+- Perform file I/O on Dispatchers.IO and JSON conversion on Dispatchers.Default.
+
+Restored tasks receive new database IDs. Importing the same file again creates additional copies, as stated in the confirmation dialog.
+
+Backups contain tasks only; the selected Study Lab topic is stored separately in DataStore.
+
+## Screenshots
+
+| Tasks | Study Lab | Backup |
+| --- | --- | --- |
+| <img src="docs/screenshots/task-list.png" width="240" alt="Task planner"> | <img src="docs/screenshots/study-lab.png" width="240" alt="Study Lab"> | <img src="docs/screenshots/backup.png" width="240" alt="Backup export and import"> |
 
 ## Technologies
 
-- Kotlin
-- Jetpack Compose and Material 3
-- ViewModel and StateFlow
-- Navigation Compose
-- Kotlin Coroutines and Flow
-- Retrofit and Kotlin Serialization
-- Coil
-- Room and KSP
-- Preferences DataStore
-- JUnit and Android instrumentation tests
+Kotlin, Jetpack Compose, Material 3, ViewModel, StateFlow, Navigation Compose, Coroutines, Flow, Retrofit, Kotlin Serialization, Coil, Room, KSP, Preferences DataStore, Storage Access Framework, JUnit and Compose UI tests.
 
 ## Architecture
 
-The application follows MVVM.
+The application follows MVVM. Screens display state and send callbacks. ViewModels coordinate operations and expose read-only StateFlow. Repositories provide access to data sources.
 
 ```text
 Task screens
-    -> PlannerViewModel
-    -> TaskRepository
-    -> TaskDao
-    -> Room database
+  -> PlannerViewModel -> TaskRepository -> TaskDao -> Room
 
-Study Lab screen
-    -> StudyLabViewModel
-    -> StudyLabRepository
-    -> StudyLabApi
-    -> Stack Exchange REST API
+StudyLabScreen
+  -> StudyLabViewModel -> StudyLabRepository -> StudyLabApi -> REST API
+                      -> StudyPreferencesRepository -> DataStore
 
-Topic selection
-    -> StudyLabViewModel
-    -> StudyPreferencesRepository
-    -> Preferences DataStore
+TaskBackupScreen
+  -> TaskBackupViewModel -> TaskBackupRepository -> TaskDao -> Room
+                                               -> ContentResolver -> JSON file
+                                               -> TaskBackupCodec
 ```
 
-Repositories handle data access.
+Room returns task changes through Flow. PlannerViewModel collects them and updates StateFlow; Compose observes it with collectAsStateWithLifecycle.
 
-ViewModels coordinate actions and expose read-only StateFlow
-properties. Compose screens observe these properties with
-collectAsStateWithLifecycle.
-
-Room exposes task changes through Flow. PlannerViewModel
-collects them and updates the task list automatically.
-
-Form fields, task search and filters use rememberSaveable.
+Form fields and list controls use rememberSaveable. Backup operations run in viewModelScope, with busy-state protection against overlapping actions. Selecting or previewing a file does not write tasks to Room. Confirmed restoration validates the complete document before performing a transactional batch insert.
 
 ## Project structure
 
 ```text
 app/src/main/java/kz/studyplanner/
-├── MainActivity.kt
-├── data/
-│   ├── StudyTask.kt
-│   ├── StudyTopic.kt
-│   ├── TaskRepository.kt
-│   ├── StudyLabRepository.kt
-│   ├── StudyPreferencesRepository.kt
-│   ├── local/
-│   │   ├── TaskDao.kt
-│   │   └── PlannerDatabase.kt
-│   └── remote/
-│       ├── ApiClient.kt
-│       ├── StudyLabApi.kt
-│       └── QuestionResponse.kt
-├── viewmodel/
-│   ├── PlannerViewModel.kt
-│   └── StudyLabViewModel.kt
-├── screens/
-│   ├── TaskListScreen.kt
-│   ├── TaskFormScreen.kt
-│   └── StudyLabScreen.kt
-├── navigation/
-│   ├── PlannerNavigation.kt
-│   └── StudyLabNavigation.kt
-└── ui/theme/
+  MainActivity.kt
+  data/
+    StudyTask.kt
+    StudyTopic.kt
+    TaskRepository.kt
+    StudyLabRepository.kt
+    StudyPreferencesRepository.kt
+    backup/
+      TaskBackup.kt
+      TaskBackupCodec.kt
+      TaskBackupRepository.kt
+    local/
+      TaskDao.kt
+      PlannerDatabase.kt
+    remote/
+      ApiClient.kt
+      StudyLabApi.kt
+      QuestionResponse.kt
+  viewmodel/
+    PlannerViewModel.kt
+    StudyLabViewModel.kt
+    TaskBackupViewModel.kt
+  screens/
+    TaskListScreen.kt
+    TaskFormScreen.kt
+    StudyLabScreen.kt
+    TaskBackupScreen.kt
+  navigation/
+    PlannerNavigation.kt
+    StudyLabNavigation.kt
+  ui/theme/
 ```
 
-Files in screens/ declare the package kz.studyplanner.ui.screens.
+Files in screens/ declare the package kz.studyplanner.ui.screens. Task details are implemented inside PlannerNavigation.kt. TaskBackupScreen.kt also contains the route composable that connects its ViewModel and document pickers.
 
 ## REST API
 
-Study Lab uses the public Stack Exchange API:
+Study Lab uses the [Stack Exchange questions endpoint](https://api.stackexchange.com/docs/questions).
 
-https://api.stackexchange.com/2.3/questions
+Base URL: `https://api.stackexchange.com/2.3/`
 
-Requests use these parameters:
+Request parameters: `site=stackoverflow`, `sort=votes`, `order=desc`, `pagesize=20`, `filter=withbody` and `tagged=<topic tag>`.
 
-- site=stackoverflow
-- sort=votes
-- order=desc
-- pagesize=20
-- filter=withbody
-- tagged=<selected topic tag>
+Tags: `kotlin`, `docker`, `amazon-web-services`.
 
-Topic tags:
+The repository checks API error responses, filters incomplete questions and respects the server's backoff value before the next request. API access is subject to service quotas.
 
-- Mobile Programming: kotlin
-- DevOps: docker
-- Cloud Computing: amazon-web-services
+## Storage
 
-Retrofit defines a suspend API request. Kotlin Serialization
-maps JSON fields to Kotlin DTOs.
+- **Room:** tasks table in study_planner.db; observable reads and CRUD operations.
+- **DataStore:** selected_topic preference.
+- **JSON document:** a portable task backup selected by the user through the system picker.
 
-The repository checks API errors and rejects incomplete
-question entries. It respects the backoff value returned
-by the service before making another request.
+The system picker grants access to the selected document. No broad storage permission is requested.
 
-Study Lab requires internet access and is subject to API quotas.
+### Backup format
 
-## Local storage
+```json
+{
+  "formatVersion": 1,
+  "tasks": [
+    {
+      "title": "Review coroutines",
+      "course": "Mobile Programming",
+      "dueDate": "2026-12-01",
+      "notes": "Read examples and write my own explanation.",
+      "isCompleted": false
+    }
+  ]
+}
+```
 
-### Room
-
-StudyTask is the entity for the tasks table.
-
-TaskDao provides:
-
-- Observable task retrieval.
-- Task insertion.
-- Task editing.
-- Completion status changes.
-- Task deletion.
-
-PlannerDatabase creates the local study_planner.db database.
-
-Task data is stored on the device and survives app restarts.
-
-### DataStore
-
-StudyPreferencesRepository stores the selected Study Lab topic
-under the selected_topic key.
-
-The saved topic is read before the initial question request.
-
-Room stores tasks; DataStore stores the topic preference.
+formatVersion describes the JSON format and is separate from the Room schema version. Database IDs are intentionally excluded. An empty task array is valid and shown as an empty preview; the Restore button is disabled for it.
 
 ## Navigation
 
-The bottom navigation contains Tasks and Study Lab.
+Bottom tabs: **Tasks**, **Study Lab**, **Backup**.
 
-Task routes:
+Task routes: `tasks`, `new`, `task/{taskId}`, `edit/{taskId}`. Task IDs are Long arguments.
 
-- tasks
-- new
-- task/{taskId}
-- edit/{taskId}
+Study Lab routes: `questions` and `study_task` with title, course, link and author arguments encoded using Uri.encode.
 
-Task IDs use Long navigation arguments.
-
-Study Lab routes:
-
-- questions
-- study_task with title, course, link and author arguments
-
-Text arguments are encoded with Uri.encode.
-
-After creating a regular task, the app returns to the task list.
-After creating a task from Study Lab, it returns to the questions
-and displays a confirmation message.
+Backup uses the `backup` route, system file pickers and a restoration confirmation dialog.
 
 ## Run
 
@@ -206,71 +181,55 @@ and displays a confirmation message.
    git clone https://github.com/Chieftain36/StudyPlanner.git
    ```
 
-2. Open the StudyPlanner folder in Android Studio.
+2. Open StudyPlanner in Android Studio.
 3. Install Android SDK 37 if requested.
-4. Use the bundled Android Studio JDK.
-5. Sync Gradle.
-6. Select an emulator or device with Android API 26 or later.
-7. Run the app configuration.
+4. Use the bundled Android Studio JDK and sync Gradle.
+5. Select an emulator or device with Android API 26 or later.
+6. Run the app configuration.
 
 ## Build and tests
 
-Run from the project root:
+From the project root:
 
 ```powershell
 .\gradlew.bat assembleDebug testDebugUnitTest assembleDebugAndroidTest
 ```
 
-This builds the app, runs local unit tests and builds the
-Android test APK.
-
-To run Android tests, start an emulator or connect a device:
+Start an emulator or connect a device, then run:
 
 ```powershell
 .\gradlew.bat connectedDebugAndroidTest
 ```
 
-Local tests cover JSON decoding, including question and author
-fields, empty results and API error responses.
+Local tests cover API JSON decoding and backup serialization, including invalid input.
 
-Android tests cover:
+Android tests cover Room CRUD and persistence, ViewModel validation and state updates, API repository error handling and retries, DataStore preferences, file reading and writing, UTF-8 and size validation, transactional imports, confirmation and cancellation, picker failures and saved Compose state.
 
-- Task creation, editing, completion and deletion with Room.
-- Task persistence after closing and reopening a database.
-- ViewModel validation and task state updates.
-- Topic tags passed to the API.
-- Filtering incomplete questions.
-- Empty, invalid and failed API responses.
-- Retrying after a connection failure.
-- Reading saved DataStore preferences.
-- Observing preference changes through Flow.
+Integration tests export tasks to a real file, restore into a separate database and verify the data after closing and reopening that database. They also verify recovery after invalid input and the documented repeated-import behavior.
 
-Repository API tests use a fake API and do not require internet.
+Data tests use separate temporary databases and files. API repository tests use a fake API and do not require internet.
 
-## Manual verification
+## Defense demonstration
 
-1. Create a task with a deadline and notes.
-2. Edit the task and mark it as completed.
-3. Force-stop and reopen the app.
-4. Verify the task and its completion status remain.
-5. Delete the task and reopen the app.
-6. Verify the deleted task does not return.
-7. Open Study Lab and switch topics.
-8. Verify questions and author avatars appear.
-9. Open an original question in the browser.
-10. Create a study task from a question and add personal notes.
-11. Find the saved task in Tasks.
-12. Select DevOps, force-stop and reopen the app.
-13. Verify DevOps remains selected in Study Lab.
-14. Disable internet and switch to another topic.
-15. Verify an error appears.
-16. Enable internet and press Retry.
+1. Create a task, edit it and mark it completed.
+2. Force-stop and reopen the app; verify the task remains.
+3. Open Study Lab, switch topics and show questions and avatars.
+4. Open an original question and create a study task from it.
+5. Select DevOps, restart the app and verify the selected topic remains.
+6. Disable internet, switch topics, show the error, enable internet and press Retry.
+7. Open Backup and export tasks to Downloads.
+8. Select the exported file and review its task count, fields and statuses.
+9. Open the restoration dialog and press Cancel; verify no tasks were added.
+10. Confirm restoration and show the reported count and added tasks.
+11. Restart the app and verify restored tasks remain.
+12. Show GitHub history and explain the contributed implementation.
 
 ## Limitations
 
-- Tasks are stored locally without account or cloud synchronization.
-- Study Lab needs internet to load questions.
-- Question lists are not cached for offline browsing.
-- Stack Overflow questions are learning resources, not official
-  university assignments or course materials.
-- Clearing app storage or uninstalling the app removes local data.
+- Tasks are local; there is no account or automatic cloud synchronization.
+- Study Lab needs internet; question lists are not cached for offline browsing.
+- Stack Overflow questions are independent learning resources, not official university assignments.
+- Backups use JSON format version 1 and are limited to 1 MB.
+- Imports append tasks and do not deduplicate or overwrite them.
+- Unconfirmed preview data is held in the ViewModel and must be selected again after process termination.
+- Clearing app storage or uninstalling removes local Room and DataStore data. A separately exported backup remains in its chosen location.
