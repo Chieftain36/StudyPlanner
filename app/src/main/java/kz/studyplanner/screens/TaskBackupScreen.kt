@@ -1,5 +1,6 @@
 package kz.studyplanner.ui.screens
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -19,6 +20,23 @@ import kz.studyplanner.data.StudyTask
 import kz.studyplanner.viewmodel.TaskBackupUiState
 import kz.studyplanner.viewmodel.TaskBackupViewModel
 
+internal fun launchBackupPicker(
+    action: () -> Unit,
+    onError: (String) -> Unit
+) {
+    try {
+        action()
+    } catch (exception: ActivityNotFoundException) {
+        onError(
+            "No file manager is available on this device."
+        )
+    } catch (exception: SecurityException) {
+        onError(
+            "The system blocked access to the file picker. Please try again."
+        )
+    }
+}
+
 @Composable
 fun TaskBackupRoute(
     modifier: Modifier = Modifier
@@ -36,6 +54,10 @@ fun TaskBackupRoute(
 
     var isPickerOpen by rememberSaveable {
         mutableStateOf(false)
+    }
+
+    var pickerError by rememberSaveable {
+        mutableStateOf<String?>(null)
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -60,24 +82,35 @@ fun TaskBackupRoute(
         }
     }
 
+    fun openPicker(action: () -> Unit) {
+        if (uiState.isBusy || isPickerOpen) {
+            return
+        }
+
+        pickerError = null
+        backupViewModel.dismissMessage()
+        isPickerOpen = true
+
+        launchBackupPicker(action) { message ->
+            isPickerOpen = false
+            pickerError = message
+        }
+    }
+
     TaskBackupScreen(
-        uiState = uiState,
+        uiState = uiState.copy(
+            error = pickerError ?: uiState.error
+        ),
         isPickerOpen = isPickerOpen,
         onExport = {
-            if (!uiState.isBusy && !isPickerOpen) {
-                backupViewModel.dismissMessage()
-                isPickerOpen = true
-
+            openPicker {
                 exportLauncher.launch(
                     "studyplanner-backup-${LocalDate.now()}.json"
                 )
             }
         },
         onImport = {
-            if (!uiState.isBusy && !isPickerOpen) {
-                backupViewModel.dismissMessage()
-                isPickerOpen = true
-
+            openPicker {
                 importLauncher.launch(
                     arrayOf(
                         "application/json",
@@ -89,7 +122,10 @@ fun TaskBackupRoute(
         },
         onConfirmImport = backupViewModel::confirmImport,
         onCancelPreview = backupViewModel::cancelPreview,
-        onDismissMessage = backupViewModel::dismissMessage,
+        onDismissMessage = {
+            pickerError = null
+            backupViewModel.dismissMessage()
+        },
         modifier = modifier
     )
 }
@@ -112,6 +148,12 @@ fun TaskBackupScreen(
 
     var showRestoreDialog by rememberSaveable {
         mutableStateOf(false)
+    }
+
+    LaunchedEffect(previewTasks) {
+        if (previewTasks == null) {
+            showRestoreDialog = false
+        }
     }
 
     LazyColumn(
